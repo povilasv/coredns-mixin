@@ -13,10 +13,10 @@ fmt:
 	find . -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
 		xargs -n 1 -- $(JSONNET_FMT) -i
 
-prometheus_alerts.yaml: mixin.libsonnet lib/alerts.jsonnet alerts/*.libsonnet
+prometheus_alerts.yaml: mixin.libsonnet config.libsonnet lib/alerts.jsonnet alerts/*.libsonnet
 	jsonnet -J vendor -S lib/alerts.jsonnet > $@
 
-dashboards_out: mixin.libsonnet lib/dashboards.jsonnet dashboards/*.libsonnet
+dashboards_out: mixin.libsonnet config.libsonnet lib/dashboards.jsonnet dashboards/*.libsonnet
 	@mkdir -p dashboards_out
 	jsonnet -J vendor -m dashboards_out lib/dashboards.jsonnet
 
