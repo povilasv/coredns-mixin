@@ -4,72 +4,210 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+# CoreDNSDown: the target is scraped but down.
 - interval: 1m
   input_series:
-  - series: 'coredns_dns_responses_total{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",rcode="NOERROR",server="dns://:53",zone="."}'
-    values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
-  - series: 'coredns_dns_responses_total{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",rcode="SERVFAIL",server="dns://:53",zone="."}'
-    values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+  - series: 'up{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279"}'
+    values: '0x25'
   alert_rule_test:
-  - eval_time: 11m
-    alertname: CoreDNSErrorsHigh
+  - eval_time: 10m
+    alertname: CoreDNSDown
+    exp_alerts: []
+  - eval_time: 20m
+    alertname: CoreDNSDown
     exp_alerts:
-    - exp_labels:
-        severity: warning
-      exp_annotations:
-        message: "CoreDNS is returning SERVFAIL for 50% of requests."
-        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednserrorshigh"
     - exp_labels:
         severity: critical
       exp_annotations:
-        message: "CoreDNS is returning SERVFAIL for 50% of requests."
-        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednserrorshigh"
+        summary: "CoreDNS has disappeared from Prometheus target discovery."
+        description: "CoreDNS has disappeared from Prometheus target discovery."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsdown"
 
+# CoreDNSLatencyHigh: every request lands between 4.096s and 8.192s.
 - interval: 1m
   input_series:
-  - series: 'coredns_dns_request_duration_seconds_bucket{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",le="0.001",server="dns://:53",zone="."}'
-    values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
-  - series: 'coredns_dns_request_duration_seconds_bucket{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",le="8.192",server="dns://:53",zone="."}'
-    values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
-  - series: 'coredns_dns_request_duration_seconds_bucket{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",le="+Inf",server="dns://:53",zone="."}'
-    values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+  - series: 'coredns_dns_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",server="dns://:53",zone=".",le="2.048"}'
+    values: '0x20'
+  - series: 'coredns_dns_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",server="dns://:53",zone=".",le="4.096"}'
+    values: '0x20'
+  - series: 'coredns_dns_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",server="dns://:53",zone=".",le="8.192"}'
+    values: '0+100x20'
+  - series: 'coredns_dns_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",server="dns://:53",zone=".",le="+Inf"}'
+    values: '0+100x20'
   alert_rule_test:
-  - eval_time: 11m
+  - eval_time: 15m
     alertname: CoreDNSLatencyHigh
     exp_alerts:
     - exp_labels:
         severity: critical
+        job: kube-dns
+        namespace: kube-system
         server: "dns://:53"
         zone: "."
       exp_annotations:
-        message: "CoreDNS has 99th percentile latency of 8.109262626262627 seconds for server dns://:53 zone . ."
+        summary: "CoreDNS is experiencing high 99th percentile latency."
+        description: "CoreDNS has 99th percentile latency of 8.15104 seconds for server dns://:53 zone . ."
         runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednslatencyhigh"
 
+# CoreDNSErrorsHigh: half of all responses are SERVFAIL, so both severities fire.
 - interval: 1m
   input_series:
-  - series: 'coredns_forward_healthcheck_failures_total{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",server="dns://:53",zone=".",to="5.6.7.8"}'
-    values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+  - series: 'coredns_dns_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",plugin="errors",rcode="NOERROR",server="dns://:53",zone="."}'
+    values: '0+100x20'
+  - series: 'coredns_dns_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",plugin="errors",rcode="SERVFAIL",server="dns://:53",zone="."}'
+    values: '0+100x20'
   alert_rule_test:
-    - eval_time: 11m
-      alertname: CoreDNSForwardHealthcheckFailureCount
-      exp_alerts:
-        - exp_labels:
-            severity: warning
-            to: "5.6.7.8"
-          exp_annotations:
-            message: "CoreDNS health checks have failed to upstream server 5.6.7.8."
-            runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardhealthcheckfailurecount"
+  - eval_time: 15m
+    alertname: CoreDNSErrorsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL."
+        description: "CoreDNS is returning SERVFAIL for 50% of requests."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednserrorshigh"
+    - exp_labels:
+        severity: critical
+        job: kube-dns
+        namespace: kube-system
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL."
+        description: "CoreDNS is returning SERVFAIL for 50% of requests."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednserrorshigh"
 
+# CoreDNSErrorsHigh: 2% SERVFAIL fires the warning only.
 - interval: 1m
   input_series:
-  - series: 'coredns_forward_healthcheck_broken_total{instance="1.2.3.4:9153",job="kube-dns",kubernetes_name="coredns-kube-metrics",kubernetes_namespace="kube-system",pod="coredns-65b6759cb4-qgdxp",server="dns://:53",zone=".",to="5.6.7.8"}'
-    values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+  - series: 'coredns_dns_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",plugin="errors",rcode="NOERROR",server="dns://:53",zone="."}'
+    values: '0+98x20'
+  - series: 'coredns_dns_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",plugin="errors",rcode="SERVFAIL",server="dns://:53",zone="."}'
+    values: '0+2x20'
   alert_rule_test:
-    - eval_time: 11m
-      alertname: CoreDNSForwardHealthcheckBrokenCount
-      exp_alerts:
-        - exp_labels:
-            severity: warning
-          exp_annotations:
-            message: "CoreDNS health checks have failed for all upstream servers."
-            runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardhealthcheckbrokencount"
+  - eval_time: 15m
+    alertname: CoreDNSErrorsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL."
+        description: "CoreDNS is returning SERVFAIL for 2% of requests."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednserrorshigh"
+
+# CoreDNSForwardLatencyHigh: every forwarded request to one upstream takes
+# between 4.096s and 8.192s.
+- interval: 1m
+  input_series:
+  - series: 'coredns_proxy_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="NOERROR",to="192.0.2.53:53",le="4.096"}'
+    values: '0x20'
+  - series: 'coredns_proxy_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="NOERROR",to="192.0.2.53:53",le="8.192"}'
+    values: '0+100x20'
+  - series: 'coredns_proxy_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="NOERROR",to="192.0.2.53:53",le="+Inf"}'
+    values: '0+100x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        job: kube-dns
+        namespace: kube-system
+        proxy_name: forward
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is experiencing high latency forwarding requests."
+        description: "CoreDNS has 99th percentile latency of 8.15104 seconds forwarding requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardlatencyhigh"
+
+# CoreDNSForwardErrorsHigh: half of one upstream's responses are SERVFAIL;
+# the other upstream is healthy and must not alert.
+- interval: 1m
+  input_series:
+  - series: 'coredns_proxy_request_duration_seconds_count{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="NOERROR",to="192.0.2.53:53"}'
+    values: '0+100x20'
+  - series: 'coredns_proxy_request_duration_seconds_count{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="SERVFAIL",to="192.0.2.53:53"}'
+    values: '0+100x20'
+  - series: 'coredns_proxy_request_duration_seconds_count{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",rcode="NOERROR",to="[2001:db8::53]:53"}'
+    values: '0+100x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardErrorsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+        proxy_name: forward
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL for forward requests."
+        description: "CoreDNS is returning SERVFAIL for 50% of forward requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwarderrorshigh"
+    - exp_labels:
+        severity: critical
+        job: kube-dns
+        namespace: kube-system
+        proxy_name: forward
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL for forward requests."
+        description: "CoreDNS is returning SERVFAIL for 50% of forward requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwarderrorshigh"
+
+# CoreDNSForwardHealthcheckFailureCount: one upstream fails every health
+# check. A failing upstream of another plugin built on the shared proxy
+# package (proxy_name other than "forward") must not alert.
+- interval: 1m
+  input_series:
+  - series: 'coredns_proxy_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",to="192.0.2.53:53"}'
+    values: '0+2x20'
+  - series: 'coredns_proxy_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",to="[2001:db8::53]:53"}'
+    values: '0x20'
+  - series: 'coredns_proxy_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="example",to="198.51.100.53:53"}'
+    values: '0+2x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardHealthcheckFailureCount
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+        proxy_name: forward
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS health checks have failed to upstream server."
+        description: "CoreDNS health checks have failed to upstream server 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardhealthcheckfailurecount"
+
+# CoreDNSForwardHealthcheckBrokenCount: all upstreams are unhealthy. This
+# metric kept its coredns_forward_* name in 1.11 and has no "to" label.
+- interval: 1m
+  input_series:
+  - series: 'coredns_forward_healthcheck_broken_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279"}'
+    values: '0+1x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardHealthcheckBrokenCount
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+      exp_annotations:
+        summary: "CoreDNS health checks have failed for all upstream servers."
+        description: "CoreDNS health checks have failed for all upstream servers."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardhealthcheckbrokencount"
+
+# The pre-1.11 metric names must not fire the default alerts.
+- interval: 1m
+  input_series:
+  - series: 'coredns_forward_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",to="192.0.2.53:53"}'
+    values: '0+2x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardHealthcheckFailureCount
+    exp_alerts: []

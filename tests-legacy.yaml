@@ -1,0 +1,87 @@
+# Tests for corednsLegacyForwardMetrics: true (CoreDNS older than 1.11).
+# Only the forward alerts whose metrics were renamed in 1.11 are covered here;
+# tests.yaml covers the rest, which are identical in both modes.
+rule_files:
+  - prometheus_alerts_legacy.yaml
+
+evaluation_interval: 1m
+
+tests:
+- interval: 1m
+  input_series:
+  - series: 'coredns_forward_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",rcode="NOERROR",to="192.0.2.53:53",le="4.096"}'
+    values: '0x20'
+  - series: 'coredns_forward_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",rcode="NOERROR",to="192.0.2.53:53",le="8.192"}'
+    values: '0+100x20'
+  - series: 'coredns_forward_request_duration_seconds_bucket{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",rcode="NOERROR",to="192.0.2.53:53",le="+Inf"}'
+    values: '0+100x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        job: kube-dns
+        namespace: kube-system
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is experiencing high latency forwarding requests."
+        description: "CoreDNS has 99th percentile latency of 8.15104 seconds forwarding requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardlatencyhigh"
+
+- interval: 1m
+  input_series:
+  - series: 'coredns_forward_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",rcode="NOERROR",to="192.0.2.53:53"}'
+    values: '0+100x20'
+  - series: 'coredns_forward_responses_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",rcode="SERVFAIL",to="192.0.2.53:53"}'
+    values: '0+100x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardErrorsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL for forward requests."
+        description: "CoreDNS is returning SERVFAIL for 50% of forward requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwarderrorshigh"
+    - exp_labels:
+        severity: critical
+        job: kube-dns
+        namespace: kube-system
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS is returning SERVFAIL for forward requests."
+        description: "CoreDNS is returning SERVFAIL for 50% of forward requests to 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwarderrorshigh"
+
+- interval: 1m
+  input_series:
+  - series: 'coredns_forward_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",to="192.0.2.53:53"}'
+    values: '0+2x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardHealthcheckFailureCount
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: kube-dns
+        namespace: kube-system
+        to: "192.0.2.53:53"
+      exp_annotations:
+        summary: "CoreDNS health checks have failed to upstream server."
+        description: "CoreDNS health checks have failed to upstream server 192.0.2.53:53."
+        runbook_url: "https://github.com/povilasv/coredns-mixin/tree/master/runbook.md#alert-name-corednsforwardhealthcheckfailurecount"
+
+# The 1.11+ metric names must not fire the legacy alerts.
+- interval: 1m
+  input_series:
+  - series: 'coredns_proxy_healthcheck_failures_total{instance="10.0.0.1:9153",job="kube-dns",namespace="kube-system",pod="coredns-5b8f76bf-gl279",proxy_name="forward",to="192.0.2.53:53"}'
+    values: '0+2x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: CoreDNSForwardHealthcheckFailureCount
+    exp_alerts: []
